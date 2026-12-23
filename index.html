@@ -25,9 +25,6 @@
       --danger-soft: #FBECEC;
       --ok: #2D6A4F;
       --ok-soft: #EBF5F0;
-      --lab-bg: #EBF1F6;
-      --break-bg: #EFEAE1;
-      --today-bg: #F0F5FA;
       --shadow: 0 2px 10px rgba(30, 36, 43, 0.05);
       --radius: 14px;
     }
@@ -46,9 +43,6 @@
       --danger-soft: rgba(224, 122, 122, 0.14);
       --ok: #68B894;
       --ok-soft: rgba(104, 184, 148, 0.14);
-      --lab-bg: rgba(107, 154, 196, 0.14);
-      --break-bg: #1A222F;
-      --today-bg: rgba(107, 154, 196, 0.12);
       --shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
     }
 
@@ -113,7 +107,7 @@
     .card-title { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
     .card-sub { font-size: 12px; color: var(--muted); }
 
-    /* Timetable Grid (Clean Monochrome Approachable Style) */
+    /* Timetable Grid (Simple, Monochrome, Labs same tone as other subjects) */
     .tt-banner { text-align: center; margin-bottom: 10px; }
     .tt-banner h2 { font-size: clamp(11px, 2.8vw, 15px); font-weight: 800; color: var(--text); letter-spacing: 0.02em; }
     .tt-banner p { font-size: clamp(9.5px, 2.2vw, 12px); color: var(--muted); font-weight: 600; }
@@ -160,7 +154,6 @@
     }
     .p-time .dash { font-size: 6px; opacity: 0.5; line-height: 0.8; }
 
-    /* Subtle current-period highlight instead of loud blue */
     .now-col {
       background: var(--surface-soft) !important;
       box-shadow: inset 0 -2px 0 var(--text);
@@ -200,13 +193,12 @@
       padding: 4px 1px !important;
       opacity: 0.75;
     }
-    td.lab-cell {
-      background: var(--surface-soft) !important;
+    /* Labs kept in the exact same tone as regular subjects */
+    td.subj-cell, td.lab-cell {
+      font-weight: 500;
+      background: var(--surface);
       color: var(--text);
-      font-weight: 700;
-      font-style: italic;
     }
-    td.subj-cell { font-weight: 500; }
 
     /* Hero Attendance Card */
     .hero { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -341,10 +333,11 @@
     .hist-meta { font-size: 11.5px; color: var(--muted); }
     .hist-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
-    /* Legend */
-    .legend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
-    .legend-item { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-soft); font-size: 12px; }
-    .legend-item strong { color: var(--primary); }
+    /* Faculty & Subject Legend (Timetable Tab Only) */
+    .legend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+    .legend-item { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-soft); font-size: 12px; line-height: 1.35; }
+    .legend-item strong { color: var(--text); }
+    .legend-faculty { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 
     /* Bottom Navigation */
     .bottom-nav {
@@ -415,9 +408,9 @@
   </header>
 
   <main class="container">
-    <!-- DASHBOARD VIEW -->
+    <!-- DASHBOARD VIEW: Timetable first, then Attendance -->
     <section id="view-dashboard">
-      <!-- 1. FULL TIMETABLE FIRST -->
+      <!-- 1. TIMETABLE (Clean, no faculty names here) -->
       <div class="card">
         <div class="tt-banner">
           <h2>SANTHIRAM ENGINEERING COLLEGE : NANDYAL</h2>
@@ -535,7 +528,7 @@
       </div>
     </section>
 
-    <!-- TIMETABLE TAB -->
+    <!-- TIMETABLE TAB (Includes Faculty Names) -->
     <section id="view-timetable" class="hidden">
       <div class="card">
         <div class="tt-banner">
@@ -550,17 +543,51 @@
       </div>
 
       <div class="card">
-        <div class="card-title">Subject Legend</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <div class="card-title">Subjects &amp; Faculty</div>
+          <div class="card-sub">Class Teacher: <strong>Mr. S.K. Giriraju</strong></div>
+        </div>
         <div class="legend-grid">
-          <div class="legend-item"><strong>ML</strong> — Machine Learning</div>
-          <div class="legend-item"><strong>CNS</strong> — Cryptography &amp; Network Security</div>
-          <div class="legend-item"><strong>CC</strong> — Cloud Computing</div>
-          <div class="legend-item"><strong>CS</strong> — Cyber Security</div>
-          <div class="legend-item"><strong>QUANT</strong> — Quantitative Aptitude</div>
-          <div class="legend-item"><strong>AW&amp;PS</strong> — Academic Writing &amp; Presentation</div>
-          <div class="legend-item"><strong>IPR</strong> — Intellectual Property Rights</div>
-          <div class="legend-item"><strong>MM</strong> — Mentoring / Mini-Project</div>
-          <div class="legend-item"><strong>ML LAB / CNS LAB / SS-LAB</strong> — Practical Labs (2 periods)</div>
+          <div class="legend-item">
+            <strong>CNS</strong> — Cryptography &amp; Network Security
+            <span class="legend-faculty">Mr. P. Bhaskar</span>
+          </div>
+          <div class="legend-item">
+            <strong>QUANT</strong> — Quantum Computing
+            <span class="legend-faculty">Mr. S.Md. Riyaz Naik</span>
+          </div>
+          <div class="legend-item">
+            <strong>ML</strong> — Machine Learning
+            <span class="legend-faculty">Mr. K.V. Sai Phani</span>
+          </div>
+          <div class="legend-item">
+            <strong>CC</strong> — Cloud Computing
+            <span class="legend-faculty">Mrs. M. Swetha</span>
+          </div>
+          <div class="legend-item">
+            <strong>CS</strong> — Cyber Security
+            <span class="legend-faculty">Mr. S. Nagendrudu</span>
+          </div>
+          <div class="legend-item">
+            <strong>AW&amp;PS</strong> — Academic Writing &amp; Public Speaking
+            <span class="legend-faculty">Mr. K. Subrahmanyam</span>
+          </div>
+          <div class="legend-item">
+            <strong>IPR</strong> — TPW &amp; IPR
+            <span class="legend-faculty">Mr. R. Ranganatha Raju</span>
+          </div>
+          <div class="legend-item">
+            <strong>ML LAB</strong> — Machine Learning Lab
+            <span class="legend-faculty">Mr. K.V. Sai Phani / Mrs. M. Anusha</span>
+          </div>
+          <div class="legend-item">
+            <strong>CNS LAB</strong> — Cryptography &amp; Network Security Lab
+            <span class="legend-faculty">Mr. P. Bhaskar / Mr. S.K. Giriraju</span>
+          </div>
+          <div class="legend-item">
+            <strong>SS-LAB</strong> — Soft Skills
+            <span class="legend-faculty">Mr. A.G. Venkateswarulu</span>
+          </div>
         </div>
       </div>
     </section>
@@ -618,7 +645,6 @@
         <button class="icon-btn" data-close="authModal">✕</button>
       </div>
 
-      <!-- Logged Out View -->
       <div id="authFormPane">
         <div class="card-sub" style="margin-bottom:12px;">
           Sign in to back up your attendance safely and sync across devices. Friends can each make their own private account.
@@ -635,7 +661,6 @@
         <button class="btn-primary" id="authSubmitBtn">Sign In</button>
       </div>
 
-      <!-- Logged In View -->
       <div id="authUserPane" class="hidden">
         <div class="card-sub" style="margin-bottom:4px;">Signed in as</div>
         <div style="font-size:14px;font-weight:800;margin-bottom:12px;" id="authUserEmail">—</div>
@@ -994,7 +1019,7 @@
           saveLocalOnly();
         });
 
-        // Build Official Full-Width Timetable
+        // Build Official Full-Width Timetable (Labs styled identically to regular subjects)
         function buildTimetableHTML() {
           const now = new Date();
           const curDay = now.getDay();
@@ -1034,13 +1059,13 @@
 
           const rows = TIMETABLE.map((r, idx) => {
             const isToday = r.jsDay === curDay;
-            const c = (pId, txt, cls = 'subj-cell') =>
-              `<td class="${cls} ${isToday && activeP === pId ? 'now-cell' : ''}">${txt}</td>`;
+            const c = (pId, txt) =>
+              `<td class="subj-cell ${isToday && activeP === pId ? 'now-cell' : ''}">${txt}</td>`;
             const p34Html = typeof r.p34 === 'string'
-              ? `<td colspan="2" class="lab-cell ${isToday && (activeP === 3 || activeP === 4) ? 'now-cell' : ''}">${r.p34}</td>`
+              ? `<td colspan="2" class="subj-cell ${isToday && (activeP === 3 || activeP === 4) ? 'now-cell' : ''}">${r.p34}</td>`
               : c(3, r.p34[0]) + c(4, r.p34[1]);
             const p67Html = typeof r.p67 === 'string'
-              ? `<td colspan="2" class="lab-cell ${isToday && (activeP === 6 || activeP === 7) ? 'now-cell' : ''}">${r.p67}</td>`
+              ? `<td colspan="2" class="subj-cell ${isToday && (activeP === 6 || activeP === 7) ? 'now-cell' : ''}">${r.p67}</td>`
               : c(6, r.p67[0]) + c(7, r.p67[1]);
 
             return `<tr class="${isToday ? 'today-row' : ''}">
