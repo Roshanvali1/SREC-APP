@@ -1,0 +1,24 @@
+{
+  "name": "CampusSync - Timetable & Attendance",
+  "short_name": "CampusSync",
+  "description": "Track your SREC III-II CSE-B timetable and 75% attendance target.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F5F1EB",
+  "theme_color": "#2B5B84",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
