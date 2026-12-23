@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CampusSync — Timetable & Attendance</title>
+  <meta name="theme-color" content="#2B5B84" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="CampusSync" />
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #F5F1EB;
+      --surface: #FFFFFF;
+      --surface-soft: #FAF8F5;
+      --primary: #2B5B84;
+      --primary-hover: #214869;
+      --primary-soft: #EBF1F6;
+      --text: #1E242B;
+      --muted: #64707D;
+      --border: #E2DBD0;
+      --danger: #B33A3A;
+      --danger-soft: #FBECEC;
+      --ok: #2D6A4F;
+      --ok-soft: #EBF5F0;
+      --lab-bg: #EBF1F6;
+      --break-bg: #EFEAE1;
+      --today-bg: #F0F5FA;
+      --shadow: 0 2px 10px rgba(30, 36, 43, 0.05);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #18202C;
+      --surface: #212B3A;
+      --surface-soft: #1C2533;
+      --primary: #6B9AC4;
+      --primary-hover: #82ACD1;
+      --primary-soft: rgba(107, 154, 196, 0.16);
+      --text: #EAE4DA;
+      --muted: #9AA7B5;
+      --border: #2E3B4E;
+      --danger: #E07A7A;
+      --danger-soft: rgba(224, 122, 122, 0.14);
+      --ok: #68B894;
+      --ok-soft: rgba(104, 184, 148, 0.14);
+      --lab-bg: rgba(107, 154, 196, 0.14);
+      --break-bg: #1A222F;
+      --today-bg: rgba(107, 154, 196, 0.12);
+      --shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 84px;
+      transition: background 0.2s, color 0.2s;
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    button:active { transform: scale(0.97); }
+
+    /* Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand p { font-size: 11px; color: var(--muted); }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      display: grid; place-items: center; color: var(--text);
+    }
+    .sync-btn {
+      height: 36px; padding: 0 11px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      font-size: 12px; font-weight: 700; color: var(--primary);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .sync-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+    }
+    .sync-dot.online { background: var(--ok); }
+    .sync-dot.syncing { background: #D97706; }
+
+    .container { max-width: 920px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .card-title { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+
+    /* Timetable Grid (Zero-Scroll Full Fit) */
+    .tt-banner { text-align: center; margin-bottom: 10px; }
+    .tt-banner h2 { font-size: clamp(11px, 2.8vw, 15px); font-weight: 800; color: var(--primary); letter-spacing: 0.02em; }
+    .tt-banner p { font-size: clamp(9.5px, 2.2vw, 12px); color: var(--muted); font-weight: 600; }
+    .tt-meta { display: flex; justify-content: space-between; font-size: clamp(8.5px, 2vw, 11px); color: var(--muted); margin-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+
+    .tt-wrap { width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--border); }
+    table.tt {
+      width: 100%; border-collapse: collapse; table-layout: fixed;
+      font-size: clamp(7.2px, 1.85vw, 11.5px);
+      text-align: center; background: var(--surface);
+    }
+    table.tt th, table.tt td {
+      border: 1px solid var(--border);
+      padding: clamp(3px, 0.9vw, 8px) clamp(1px, 0.35vw, 4px);
+      vertical-align: middle;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+    }
+    table.tt thead th { background: var(--surface-soft); font-weight: 700; vertical-align: middle; }
+    .p-badge {
+      display: inline-block;
+      background: var(--primary-soft); color: var(--primary);
+      font-weight: 800; font-size: clamp(6.8px, 1.7vw, 10px);
+      padding: 1px clamp(3px, 0.8vw, 6px); border-radius: 99px;
+      margin-bottom: 2px;
+    }
+    .p-time {
+      display: flex; flex-direction: column; align-items: center;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(6px, 1.45vw, 9.5px);
+      color: var(--muted); font-weight: 600; line-height: 1.15;
+    }
+    .p-time .dash { font-size: 6px; opacity: 0.6; line-height: 0.8; }
+    .now-col { background: var(--primary-soft) !important; box-shadow: inset 0 2px 0 var(--primary); }
+    .now-pill {
+      display: block; margin: 1px auto 2px; width: fit-content;
+      background: var(--primary); color: #fff;
+      font-size: clamp(5.5px, 1.3vw, 8px); font-weight: 800;
+      padding: 1px 4px; border-radius: 4px; letter-spacing: 0.04em;
+    }
+    .now-cell { outline: 2px solid var(--primary); outline-offset: -2px; font-weight: 800; }
+
+    td.day-cell { font-weight: 800; background: var(--surface-soft); font-size: clamp(7px, 1.75vw, 11px); }
+    tr.today-row td { background: var(--today-bg); }
+    tr.today-row td.day-cell { background: var(--primary); color: #fff; }
+    td.break-col {
+      background: var(--break-bg) !important; color: var(--muted);
+      font-weight: 800; letter-spacing: 0.14em;
+      writing-mode: vertical-rl; text-orientation: mixed;
+      transform: rotate(180deg);
+      font-size: clamp(6.5px, 1.6vw, 10px);
+      padding: 4px 1px !important;
+    }
+    td.lab-cell { background: var(--lab-bg) !important; color: var(--primary); font-weight: 800; }
+    td.subj-cell { font-weight: 600; }
+
+    /* Hero Attendance Card */
+    .hero { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .ring-wrap { position: relative; width: 108px; height: 108px; flex-shrink: 0; }
+    .ring-wrap svg { transform: rotate(-90deg); width: 100%; height: 100%; }
+    .ring-bg { fill: none; stroke: var(--border); stroke-width: 9; }
+    .ring-fg { fill: none; stroke: var(--primary); stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 0.45s ease, stroke 0.25s; }
+    .ring-text {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .ring-pct { font-size: 23px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .ring-lbl { font-size: 10px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .hero-info { flex: 1; min-width: 200px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.danger { background: var(--danger-soft); color: var(--danger); }
+    .pill.btn-pill { border: 1px dashed var(--primary); background: transparent; color: var(--primary); }
+    .hero-stats { font-size: 14px; font-weight: 700; }
+    .hero-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .hero-advice {
+      margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      font-size: 12.5px; font-weight: 600;
+    }
+
+    /* Logger */
+    .logger-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .date-input {
+      border: 1px solid var(--border); background: var(--surface-soft);
+      padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    }
+    .ratio-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+    .ratio-btn {
+      padding: 10px 4px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      font-weight: 700; font-size: 13px; transition: all 0.15s;
+    }
+    .ratio-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .stepper-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .stepper-box {
+      flex: 1; min-width: 130px;
+      border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+      background: var(--surface-soft);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .stepper-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stepper-val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .step-btns { display: flex; gap: 6px; }
+    .step-btn {
+      width: 30px; height: 30px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      font-size: 16px; font-weight: 700;
+    }
+
+    .holiday-toggle {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px dashed var(--border); background: var(--surface-soft);
+      font-size: 13px; font-weight: 700; color: var(--muted);
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      margin-bottom: 10px;
+    }
+    .holiday-toggle.active { border-style: solid; border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 99px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+    }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .text-input {
+      width: 100%; padding: 9px 11px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      font-size: 13px; margin-bottom: 10px;
+    }
+
+    .btn-primary {
+      width: 100%; padding: 12px; border-radius: 11px;
+      background: var(--primary); color: #fff;
+      font-size: 14px; font-weight: 700;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      padding: 9px 14px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      font-size: 12.5px; font-weight: 700;
+    }
+    .btn-danger {
+      padding: 9px 14px; border-radius: 9px;
+      border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger);
+      font-size: 12.5px; font-weight: 700;
+    }
+
+    /* Locked Card */
+    .locked-card {
+      padding: 16px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      text-align: center;
+    }
+    .locked-title { font-size: 15px; font-weight: 800; margin-top: 6px; }
+    .locked-sub { font-size: 12px; color: var(--muted); margin: 4px 0 12px; }
+
+    /* 14-Day Strip */
+    .strip { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; }
+    .strip-item {
+      min-width: 52px; padding: 8px 4px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      text-align: center; flex-shrink: 0;
+    }
+    .strip-item.active { border-color: var(--primary); background: var(--primary-soft); }
+    .strip-item.hol { border-style: dashed; }
+    .strip-day { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .strip-num { font-size: 13px; font-weight: 800; margin: 1px 0; }
+    .strip-val { font-size: 10px; font-weight: 700; color: var(--primary); }
+
+    /* History List */
+    .filter-bar { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 12px; justify-content: space-between; align-items: center; }
+    .filter-tabs { display: flex; gap: 6px; }
+    .hist-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      margin-bottom: 8px;
+    }
+    .hist-item.highlight { outline: 2px solid var(--primary); background: var(--primary-soft); }
+    .hist-date { font-size: 13px; font-weight: 700; }
+    .hist-meta { font-size: 11.5px; color: var(--muted); }
+    .hist-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* Legend */
+    .legend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+    .legend-item { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-soft); font-size: 12px; }
+    .legend-item strong { color: var(--primary); }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 8px 12px;
+    }
+    .nav-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      padding: 4px 16px; border-radius: 10px;
+    }
+    .nav-btn.active { color: var(--primary); background: var(--primary-soft); }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(20, 26, 35, 0.52);
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .tab-row { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      flex: 1; padding: 8px; border-radius: 9px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--surface-soft); color: var(--muted);
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .field-label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .hidden { display: none !important; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .auth-msg { font-size: 12px; padding: 8px 10px; border-radius: 9px; margin-bottom: 10px; }
+    .auth-msg.err { background: var(--danger-soft); color: var(--danger); }
+    .auth-msg.ok { background: var(--ok-soft); color: var(--ok); }
+    .toast {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+      background: var(--text); color: var(--surface);
+      padding: 8px 16px; border-radius: 99px; font-size: 12.5px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 80;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">CS</div>
+      <div>
+        <h1>CampusSync</h1>
+        <p>SREC · III-II CSE-B · Hall XXIV</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="sync-btn" id="openAuthBtn" title="Cloud Sync Account">
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="syncLabel">Sign In</span>
+      </button>
+      <button class="icon-btn" id="themeBtn" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
+        <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- DASHBOARD VIEW -->
+    <section id="view-dashboard">
+      <!-- 1. FULL TIMETABLE FIRST -->
+      <div class="card">
+        <div class="tt-banner">
+          <h2>SANTHIRAM ENGINEERING COLLEGE : NANDYAL</h2>
+          <p>III-II B.Tech - CSE - (B) · LECTURE HALL - XXIV</p>
+          <div class="tt-meta">
+            <span>DEPT OF COMPUTER SCIENCE &amp; ENGINEERING</span>
+            <span>W.E.F : 01.12.2025</span>
+          </div>
+        </div>
+        <div class="tt-wrap" id="dashTimetable"></div>
+      </div>
+
+      <!-- 2. OVERALL ATTENDANCE HERO -->
+      <div class="card">
+        <div class="hero">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 100 100">
+              <circle class="ring-bg" cx="50" cy="50" r="42" />
+              <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89" />
+            </svg>
+            <div class="ring-text">
+              <span class="ring-pct" id="heroPct">0%</span>
+              <span class="ring-lbl">Overall</span>
+            </div>
+          </div>
+          <div class="hero-info">
+            <div class="pill-row">
+              <span class="pill" id="statusPill">No Data</span>
+              <span class="pill">Target: 75%</span>
+              <button class="pill btn-pill" id="openBaselineBtn">+ Set Past Attendance</button>
+            </div>
+            <div class="hero-stats" id="heroStats">0 / 0 periods attended</div>
+            <div class="hero-sub" id="heroSub">0 days logged</div>
+            <div class="hero-advice" id="heroAdvice">Log your first day below to track your 75% target.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. END-OF-DAY LOGGER -->
+      <div class="card">
+        <div class="logger-head">
+          <div>
+            <div class="card-title">End-of-Day Attendance</div>
+            <div class="card-sub">Log once at the end of the day (e.g. 6/7)</div>
+          </div>
+          <input type="date" class="date-input" id="logDateInput" />
+        </div>
+
+        <!-- Unlocked Form -->
+        <div id="loggerForm">
+          <div class="ratio-grid" id="ratioGrid">
+            <button class="ratio-btn" data-val="7">7/7</button>
+            <button class="ratio-btn" data-val="6">6/7</button>
+            <button class="ratio-btn" data-val="5">5/7</button>
+            <button class="ratio-btn" data-val="3">3/7</button>
+            <button class="ratio-btn" data-val="0">0/7</button>
+          </div>
+
+          <div class="stepper-row">
+            <div class="stepper-box">
+              <div>
+                <div class="stepper-label">Attended</div>
+                <div class="stepper-val" id="attendedVal">7</div>
+              </div>
+              <div class="step-btns">
+                <button class="step-btn" id="attMinus">−</button>
+                <button class="step-btn" id="attPlus">+</button>
+              </div>
+            </div>
+            <div class="stepper-box">
+              <div>
+                <div class="stepper-label">Total Periods</div>
+                <div class="stepper-val" id="totalVal">7</div>
+              </div>
+              <div class="step-btns">
+                <button class="step-btn" id="totMinus">−</button>
+                <button class="step-btn" id="totPlus">+</button>
+              </div>
+            </div>
+          </div>
+
+          <button class="holiday-toggle" id="holidayToggleBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Mark as Holiday / No Class
+          </button>
+
+          <div id="holidayOptions" class="hidden">
+            <div class="card-sub" style="margin-bottom:6px;">0/0 counted — excluded from attendance %</div>
+            <div class="chip-row" id="holidayChips">
+              <button class="chip" data-reason="Festival">Festival</button>
+              <button class="chip" data-reason="College Event">College Event</button>
+              <button class="chip" data-reason="Rain / Weather">Rain / Weather</button>
+              <button class="chip" data-reason="Exam Prep">Exam Prep</button>
+              <button class="chip" data-reason="Sunday">Sunday</button>
+            </div>
+            <input type="text" class="text-input" id="holidayNoteInput" placeholder="Optional holiday note..." />
+          </div>
+
+          <button class="btn-primary" id="saveDayBtn">Save Day</button>
+        </div>
+
+        <!-- Locked State -->
+        <div id="loggerLocked" class="locked-card hidden">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <div class="locked-title" id="lockedTitle">Saved &amp; Locked</div>
+          <div class="locked-sub" id="lockedSub">Attendance for this day is locked to prevent accidental edits.</div>
+          <button class="btn-secondary" id="goEditHistoryBtn">Edit in History →</button>
+        </div>
+      </div>
+
+      <!-- 4. 14-DAY RECENT STRIP -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">Last 14 Days</div>
+        <div class="strip" id="recentStrip"></div>
+      </div>
+    </section>
+
+    <!-- TIMETABLE TAB -->
+    <section id="view-timetable" class="hidden">
+      <div class="card">
+        <div class="tt-banner">
+          <h2>SANTHIRAM ENGINEERING COLLEGE : NANDYAL</h2>
+          <p>III-II B.Tech - CSE - (B) · LECTURE HALL - XXIV</p>
+          <div class="tt-meta">
+            <span>DEPT OF COMPUTER SCIENCE &amp; ENGINEERING</span>
+            <span>W.E.F : 01.12.2025</span>
+          </div>
+        </div>
+        <div class="tt-wrap" id="tabTimetable"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Subject Legend</div>
+        <div class="legend-grid">
+          <div class="legend-item"><strong>ML</strong> — Machine Learning</div>
+          <div class="legend-item"><strong>CNS</strong> — Cryptography &amp; Network Security</div>
+          <div class="legend-item"><strong>CC</strong> — Cloud Computing</div>
+          <div class="legend-item"><strong>CS</strong> — Cyber Security</div>
+          <div class="legend-item"><strong>QUANT</strong> — Quantitative Aptitude</div>
+          <div class="legend-item"><strong>AW&amp;PS</strong> — Academic Writing &amp; Presentation</div>
+          <div class="legend-item"><strong>IPR</strong> — Intellectual Property Rights</div>
+          <div class="legend-item"><strong>MM</strong> — Mentoring / Mini-Project</div>
+          <div class="legend-item"><strong>ML LAB / CNS LAB / SS-LAB</strong> — Practical Labs (2 periods)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY TAB -->
+    <section id="view-history" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div class="card-title">Attendance History</div>
+            <div class="card-sub" id="histSummary">0 logged · 0 holidays</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-secondary" id="exportBtn">Export JSON</button>
+            <button class="btn-secondary" id="importBtn">Import JSON</button>
+            <input type="file" accept=".json,application/json" id="importFileInput" class="hidden" />
+            <button class="btn-danger" id="resetBtn">Reset All</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-tabs" id="histFilters">
+            <button class="chip active" data-filter="all">All</button>
+            <button class="chip" data-filter="logged">Logged</button>
+            <button class="chip" data-filter="holiday">Holidays</button>
+          </div>
+          <button class="btn-secondary" id="histBaselineBtn">Mid-Sem Setup</button>
+        </div>
+
+        <div id="historyList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="dashboard">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      Dashboard
+    </button>
+    <button class="nav-btn" data-tab="timetable">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Timetable
+    </button>
+    <button class="nav-btn" data-tab="history">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+      History
+    </button>
+  </nav>
+
+  <!-- Cloud Sync / Auth Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="card-title">Cloud Sync (Supabase)</div>
+        <button class="icon-btn" data-close="authModal">✕</button>
+      </div>
+
+      <!-- Logged Out View -->
+      <div id="authFormPane">
+        <div class="card-sub" style="margin-bottom:12px;">
+          Sign in to back up your attendance safely and sync across devices. Friends can each make their own private account.
+        </div>
+        <div class="tab-row">
+          <button class="tab-btn active" id="tabAuthLogin">Sign In</button>
+          <button class="tab-btn" id="tabAuthSignup">Create Account</button>
+        </div>
+        <div id="authMsg" class="auth-msg hidden"></div>
+        <label class="field-label">Email</label>
+        <input type="email" class="text-input" id="authEmail" placeholder="you@example.com" />
+        <label class="field-label">Password</label>
+        <input type="password" class="text-input" id="authPass" placeholder="At least 6 characters" />
+        <button class="btn-primary" id="authSubmitBtn">Sign In</button>
+      </div>
+
+      <!-- Logged In View -->
+      <div id="authUserPane" class="hidden">
+        <div class="card-sub" style="margin-bottom:4px;">Signed in as</div>
+        <div style="font-size:14px;font-weight:800;margin-bottom:12px;" id="authUserEmail">—</div>
+        <div class="card-sub" style="margin-bottom:12px;" id="lastSyncInfo">Auto-sync enabled. Changes save offline first and sync when online.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-primary" style="flex:1;" id="syncNowBtn">Sync Now</button>
+          <button class="btn-danger" id="signOutBtn">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mid-Sem Setup Modal -->
+  <div class="modal-backdrop" id="baselineModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="card-title">Mid-Sem Setup / Past Attendance</div>
+        <button class="icon-btn" data-close="baselineModal">✕</button>
+      </div>
+      <div class="tab-row">
+        <button class="tab-btn active" id="tabBaseQuick">Quick Total</button>
+        <button class="tab-btn" id="tabBaseBackfill">Backfill Days</button>
+      </div>
+
+      <div id="baseQuickPane">
+        <div class="row-2">
+          <div>
+            <label class="field-label">Past Attended Periods</label>
+            <input type="number" min="0" class="text-input" id="baseAttInput" value="0" />
+          </div>
+          <div>
+            <label class="field-label">Past Total Periods</label>
+            <input type="number" min="0" class="text-input" id="baseTotInput" value="0" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-primary" id="saveBaseBtn">Save Baseline</button>
+          <button class="btn-danger" id="clearBaseBtn">Clear</button>
+        </div>
+      </div>
+
+      <div id="baseBackfillPane" class="hidden">
+        <div class="row-2">
+          <div>
+            <label class="field-label">From Date</label>
+            <input type="date" class="text-input" id="bfFrom" />
+          </div>
+          <div>
+            <label class="field-label">To Date</label>
+            <input type="date" class="text-input" id="bfTo" />
+          </div>
+        </div>
+        <label class="field-label">Preset (Sundays auto-skipped)</label>
+        <div class="chip-row" id="bfPresets">
+          <button class="chip active" data-bf="7">7/7</button>
+          <button class="chip" data-bf="6">6/7</button>
+          <button class="chip" data-bf="5">5/7</button>
+          <button class="chip" data-bf="hol">Holiday</button>
+        </div>
+        <input type="text" class="text-input hidden" id="bfHolNote" placeholder="Holiday reason (optional)" />
+        <button class="btn-primary" id="applyBackfillBtn">Apply to Range</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Saved Day Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="card-title" id="editModalTitle">Edit Saved Day</div>
+        <button class="icon-btn" data-close="editModal">✕</button>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label">Attended</label>
+          <input type="number" min="0" max="15" class="text-input" id="editAtt" />
+        </div>
+        <div>
+          <label class="field-label">Total Periods</label>
+          <input type="number" min="1" max="15" class="text-input" id="editTot" />
+        </div>
+      </div>
+      <button class="holiday-toggle" id="editHolToggle">Mark as Holiday</button>
+      <input type="text" class="text-input hidden" id="editHolNote" placeholder="Holiday reason..." />
+      <button class="btn-primary" id="saveEditBtn">Update Day</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved!</div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        const STORAGE_KEY = 'campussync_srec_v1';
+        const TARGET_PCT = 75;
+        const SUPABASE_URL = 'https://kvigodfpqfrtchtaqeoc.supabase.co';
+        const SUPABASE_KEY = 'Sb_publishable__FPlguRIruXj2I_1XVBM8Q_aS4SoyxN';
+
+        const sb = (window.supabase && typeof window.supabase.createClient === 'function')
+          ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+          : null;
+
+        let currentUser = null;
+        let authMode = 'login';
+        let syncTimer = null;
+
+        const PERIODS = [
+          { id: 1, start: '09:00', end: '09:55', sMin: 540, eMin: 595 },
+          { id: 2, start: '09:55', end: '10:50', sMin: 595, eMin: 650 },
+          { id: 3, start: '11:05', end: '12:00', sMin: 665, eMin: 720 },
+          { id: 4, start: '12:00', end: '12:55', sMin: 720, eMin: 775 },
+          { id: 5, start: '02:00', end: '02:55', sMin: 840, eMin: 895 },
+          { id: 6, start: '03:10', end: '04:05', sMin: 910, eMin: 965 },
+          { id: 7, start: '04:05', end: '05:00', sMin: 965, eMin: 1020 }
+        ];
+
+        const TIMETABLE = [
+          { day: 'MON', jsDay: 1, p1: 'ML',    p2: 'CNS',   p34: ['QUANT', 'CS'],   p5: 'CC',    p67: 'CNS LAB' },
+          { day: 'TUE', jsDay: 2, p1: 'CS',    p2: 'ML',    p34: 'ML LAB',          p5: 'QUANT', p67: ['AW&PS', 'CC'] },
+          { day: 'WED', jsDay: 3, p1: 'CC',    p2: 'CNS',   p34: 'SS-LAB',          p5: 'CNS',   p67: ['QUANT', 'CS'] },
+          { day: 'THUR',jsDay: 4, p1: 'AW&PS', p2: 'CC',    p34: ['ML', 'CC'],      p5: 'CS',    p67: ['CNS', 'ML'] },
+          { day: 'FRI', jsDay: 5, p1: 'IPR',   p2: 'CS',    p34: ['CNS', 'QUANT'],  p5: 'ML',    p67: ['CS', 'QUANT'] },
+          { day: 'SAT', jsDay: 6, p1: 'QUANT', p2: 'AW&PS', p34: ['IPR', 'ML'],     p5: 'MM',    p67: ['CC', 'CNS'] }
+        ];
+
+        let state = {
+          logs: {},
+          baseline: { attended: 0, total: 0 },
+          dark: false
+        };
+
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              state.logs = parsed.logs || {};
+              state.baseline = parsed.baseline || { attended: 0, total: 0 };
+              state.dark = !!parsed.dark;
+            }
+          }
+        } catch (e) {}
+
+        function setSyncUI(status, text) {
+          const dot = document.getElementById('syncDot');
+          const lbl = document.getElementById('syncLabel');
+          dot.className = 'sync-dot' + (status === 'online' ? ' online' : (status === 'syncing' ? ' syncing' : ''));
+          lbl.textContent = text;
+        }
+
+        function saveLocalOnly() {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        }
+
+        function saveState() {
+          saveLocalOnly();
+          if (currentUser && sb && navigator.onLine) {
+            clearTimeout(syncTimer);
+            syncTimer = setTimeout(() => pushToCloud(), 400);
+          }
+        }
+
+        async function pushToCloud() {
+          if (!sb || !currentUser || !navigator.onLine) return false;
+          setSyncUI('syncing', 'Syncing...');
+          try {
+            const payload = {
+              user_id: currentUser.id,
+              logs: state.logs,
+              baseline: state.baseline,
+              updated_at: new Date().toISOString()
+            };
+            const { error } = await sb.from('campussync_data').upsert(payload, { onConflict: 'user_id' });
+            if (error) throw error;
+            setSyncUI('online', 'Synced');
+            const info = document.getElementById('lastSyncInfo');
+            if (info) info.textContent = `Last synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+            return true;
+          } catch (err) {
+            setSyncUI('offline', 'Offline');
+            console.warn('Cloud push failed:', err);
+            return false;
+          }
+        }
+
+        async function pullFromCloud() {
+          if (!sb || !currentUser || !navigator.onLine) return;
+          setSyncUI('syncing', 'Syncing...');
+          try {
+            const { data, error } = await sb
+              .from('campussync_data')
+              .select('logs, baseline, updated_at')
+              .eq('user_id', currentUser.id)
+              .maybeSingle();
+
+            if (error) throw error;
+
+            if (data) {
+              const localCount = Object.keys(state.logs || {}).length;
+              const cloudCount = Object.keys(data.logs || {}).length;
+              if (cloudCount > 0 || (data.baseline && data.baseline.total > 0)) {
+                state.logs = data.logs || {};
+                state.baseline = data.baseline || { attended: 0, total: 0 };
+                saveLocalOnly();
+                renderAll();
+              } else if (localCount > 0 || state.baseline.total > 0) {
+                await pushToCloud();
+                return;
+              }
+              setSyncUI('online', 'Synced');
+              const info = document.getElementById('lastSyncInfo');
+              if (info && data.updated_at) {
+                info.textContent = `Last synced ${new Date(data.updated_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}.`;
+              }
+            } else {
+              // First login for this user — upload any existing local logs
+              await pushToCloud();
+            }
+          } catch (err) {
+            setSyncUI('offline', 'Sync Err');
+            console.warn('Cloud pull failed:', err);
+          }
+        }
+
+        function updateAuthModalUI() {
+          const formPane = document.getElementById('authFormPane');
+          const userPane = document.getElementById('authUserPane');
+          if (currentUser) {
+            formPane.classList.add('hidden');
+            userPane.classList.remove('hidden');
+            document.getElementById('authUserEmail').textContent = currentUser.email || 'Account';
+            setSyncUI(navigator.onLine ? 'online' : 'offline', navigator.onLine ? 'Synced' : 'Offline');
+          } else {
+            userPane.classList.add('hidden');
+            formPane.classList.remove('hidden');
+            setSyncUI('offline', 'Sign In');
+          }
+        }
+
+        if (sb) {
+          sb.auth.getSession().then(({ data }) => {
+            if (data && data.session && data.session.user) {
+              currentUser = data.session.user;
+              updateAuthModalUI();
+              pullFromCloud();
+            }
+          }).catch(() => {});
+
+          sb.auth.onAuthStateChange((_event, session) => {
+            currentUser = session ? session.user : null;
+            updateAuthModalUI();
+            if (currentUser) pullFromCloud();
+          });
+        }
+
+        window.addEventListener('online', () => {
+          if (currentUser) pushToCloud();
+        });
+
+        function showAuthMsg(msg, isErr = true) {
+          const el = document.getElementById('authMsg');
+          el.textContent = msg;
+          el.className = 'auth-msg ' + (isErr ? 'err' : 'ok');
+          el.classList.remove('hidden');
+        }
+
+        document.getElementById('openAuthBtn').addEventListener('click', () => {
+          document.getElementById('authMsg').classList.add('hidden');
+          updateAuthModalUI();
+          document.getElementById('authModal').classList.add('open');
+        });
+
+        document.getElementById('tabAuthLogin').addEventListener('click', () => {
+          authMode = 'login';
+          document.getElementById('tabAuthLogin').classList.add('active');
+          document.getElementById('tabAuthSignup').classList.remove('active');
+          document.getElementById('authSubmitBtn').textContent = 'Sign In';
+          document.getElementById('authMsg').classList.add('hidden');
+        });
+
+        document.getElementById('tabAuthSignup').addEventListener('click', () => {
+          authMode = 'signup';
+          document.getElementById('tabAuthSignup').classList.add('active');
+          document.getElementById('tabAuthLogin').classList.remove('active');
+          document.getElementById('authSubmitBtn').textContent = 'Create Account';
+          document.getElementById('authMsg').classList.add('hidden');
+        });
+
+        document.getElementById('authSubmitBtn').addEventListener('click', async () => {
+          if (!sb) { showAuthMsg('Cloud library did not load. Check your internet connection.'); return; }
+          const email = document.getElementById('authEmail').value.trim();
+          const password = document.getElementById('authPass').value;
+          if (!email || password.length < 6) {
+            showAuthMsg('Enter a valid email and a password of at least 6 characters.');
+            return;
+          }
+          const btn = document.getElementById('authSubmitBtn');
+          btn.disabled = true;
+          btn.textContent = authMode === 'login' ? 'Signing in...' : 'Creating account...';
+          try {
+            const res = authMode === 'login'
+              ? await sb.auth.signInWithPassword({ email, password })
+              : await sb.auth.signUp({ email, password });
+
+            if (res.error) throw res.error;
+
+            if (authMode === 'signup' && (!res.data.session)) {
+              showAuthMsg('Account created! Check your email to confirm, then Sign In.', false);
+            } else {
+              currentUser = res.data.user;
+              updateAuthModalUI();
+              await pullFromCloud();
+              document.getElementById('authModal').classList.remove('open');
+              toast(authMode === 'login' ? 'Signed in & synced!' : 'Account created & synced!');
+            }
+          } catch (err) {
+            showAuthMsg(err.message || 'Authentication failed.');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+          }
+        });
+
+        document.getElementById('syncNowBtn').addEventListener('click', async () => {
+          const ok = await pushToCloud();
+          toast(ok ? 'Synced to cloud!' : 'Sync failed — check connection');
+        });
+
+        document.getElementById('signOutBtn').addEventListener('click', async () => {
+          if (sb) await sb.auth.signOut();
+          currentUser = null;
+          updateAuthModalUI();
+          document.getElementById('authModal').classList.remove('open');
+          toast('Signed out');
+        });
+
+        function todayStr() {
+          const d = new Date();
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function toast(msg) {
+          const el = document.getElementById('toast');
+          el.textContent = msg;
+          el.classList.add('show');
+          setTimeout(() => el.classList.remove('show'), 1800);
+        }
+
+        // Theme
+        function applyTheme() {
+          document.body.classList.toggle('dark', state.dark);
+        }
+        applyTheme();
+        document.getElementById('themeBtn').addEventListener('click', () => {
+          state.dark = !state.dark;
+          applyTheme();
+          saveLocalOnly();
+        });
+
+        // Build Official Full-Width Timetable
+        function buildTimetableHTML() {
+          const now = new Date();
+          const curDay = now.getDay();
+          const curMin = now.getHours() * 60 + now.getMinutes();
+          const activeP = (curDay >= 1 && curDay <= 6)
+            ? (PERIODS.find(p => curMin >= p.sMin && curMin < p.eMin)?.id || 0)
+            : 0;
+
+          const thPeriod = (p) => {
+            const isNow = activeP === p.id;
+            return `<th class="${isNow ? 'now-col' : ''}">
+              ${isNow ? '<span class="now-pill">NOW</span>' : ''}
+              <span class="p-badge">P${p.id}</span>
+              <div class="p-time"><span>${p.start}</span><span class="dash">—</span><span>${p.end}</span></div>
+            </th>`;
+          };
+
+          const colgroup = `<colgroup>
+            <col style="width:9%"><col style="width:11.5%"><col style="width:11.5%"><col style="width:4.5%">
+            <col style="width:11.5%"><col style="width:11.5%"><col style="width:5.5%"><col style="width:11.5%">
+            <col style="width:4.5%"><col style="width:10%"><col style="width:9%">
+          </colgroup>`;
+
+          const head = `<thead><tr>
+            <th>DAY</th>
+            ${thPeriod(PERIODS[0])}
+            ${thPeriod(PERIODS[1])}
+            <th><div class="p-time"><span>10:50</span><span class="dash">—</span><span>11:05</span></div></th>
+            ${thPeriod(PERIODS[2])}
+            ${thPeriod(PERIODS[3])}
+            <th><div class="p-time"><span>12:55</span><span class="dash">—</span><span>02:00</span></div></th>
+            ${thPeriod(PERIODS[4])}
+            <th><div class="p-time"><span>02:55</span><span class="dash">—</span><span>03:10</span></div></th>
+            ${thPeriod(PERIODS[5])}
+            ${thPeriod(PERIODS[6])}
+          </tr></thead>`;
+
+          const rows = TIMETABLE.map((r, idx) => {
+            const isToday = r.jsDay === curDay;
+            const c = (pId, txt, cls = 'subj-cell') =>
+              `<td class="${cls} ${isToday && activeP === pId ? 'now-cell' : ''}">${txt}</td>`;
+            const p34Html = typeof r.p34 === 'string'
+              ? `<td colspan="2" class="lab-cell ${isToday && (activeP === 3 || activeP === 4) ? 'now-cell' : ''}">${r.p34}</td>`
+              : c(3, r.p34[0]) + c(4, r.p34[1]);
+            const p67Html = typeof r.p67 === 'string'
+              ? `<td colspan="2" class="lab-cell ${isToday && (activeP === 6 || activeP === 7) ? 'now-cell' : ''}">${r.p67}</td>`
+              : c(6, r.p67[0]) + c(7, r.p67[1]);
+
+            return `<tr class="${isToday ? 'today-row' : ''}">
+              <td class="day-cell">${r.day}</td>
+              ${c(1, r.p1)}${c(2, r.p2)}
+              ${idx === 0 ? '<td rowspan="6" class="break-col">BREAK</td>' : ''}
+              ${p34Html}
+              ${idx === 0 ? '<td rowspan="6" class="break-col">LUNCH BREAK</td>' : ''}
+              ${c(5, r.p5)}
+              ${idx === 0 ? '<td rowspan="6" class="break-col">BREAK</td>' : ''}
+              ${p67Html}
+            </tr>`;
+          }).join('');
+
+          return `<table class="tt">${colgroup}${head}<tbody>${rows}</tbody></table>`;
+        }
+
+        function renderTimetables() {
+          const html = buildTimetableHTML();
+          document.getElementById('dashTimetable').innerHTML = html;
+          document.getElementById('tabTimetable').innerHTML = html;
+        }
+
+        // Stats & Hero
+        function getTotals() {
+          let att = Number(state.baseline.attended) || 0;
+          let tot = Number(state.baseline.total) || 0;
+          let days = 0, hols = 0;
+          Object.values(state.logs).forEach(entry => {
+            if (entry.holiday) hols++;
+            else { att += Number(entry.attended) || 0; tot += Number(entry.total) || 0; days++; }
+          });
+          return { att, tot, days, hols };
+        }
+
+        function renderHero() {
+          const { att, tot, days, hols } = getTotals();
+          const pct = tot > 0 ? (att / tot) * 100 : 0;
+          const circ = 2 * Math.PI * 42;
+          const ring = document.getElementById('ringFg');
+          ring.style.strokeDashoffset = circ - (Math.min(100, pct) / 100) * circ;
+          ring.style.stroke = tot === 0 ? 'var(--primary)' : (pct >= TARGET_PCT ? 'var(--ok)' : 'var(--danger)');
+
+          document.getElementById('heroPct').textContent = tot > 0 ? pct.toFixed(1) + '%' : '0%';
+          document.getElementById('heroStats').textContent = `${att} / ${tot} periods attended`;
+          const baseActive = state.baseline.total > 0;
+          document.getElementById('heroSub').textContent =
+            `${days} logged · ${hols} holidays${baseActive ? ` · Includes baseline: ${state.baseline.attended}/${state.baseline.total}` : ''}`;
+          document.getElementById('openBaselineBtn').textContent = baseActive ? 'Edit Baseline' : '+ Set Past Attendance';
+
+          const pill = document.getElementById('statusPill');
+          const advice = document.getElementById('heroAdvice');
+          if (tot === 0) {
+            pill.textContent = 'No Data'; pill.className = 'pill';
+            advice.textContent = 'Log your first day below to track your 75% target.';
+          } else if (pct >= TARGET_PCT) {
+            const canBunk = Math.floor((att - 0.75 * tot) / 0.75);
+            pill.textContent = 'Safe'; pill.className = 'pill ok';
+            advice.textContent = canBunk > 0
+              ? `You can safely miss ${canBunk} more period${canBunk === 1 ? '' : 's'} (~${(canBunk / 7).toFixed(1)} days) and stay at 75%.`
+              : `Right on the edge—attend your next classes to build a buffer above 75%.`;
+          } else {
+            const need = Math.ceil((0.75 * tot - att) / 0.25);
+            pill.textContent = 'Below 75%'; pill.className = 'pill danger';
+            advice.textContent = `Attend the next ${need} consecutive period${need === 1 ? '' : 's'} (~${Math.ceil(need / 7)} day${Math.ceil(need / 7) === 1 ? '' : 's'}) to reach 75%.`;
+          }
+        }
+
+        // Logger State
+        let selectedDate = todayStr();
+        let draftAtt = 7, draftTot = 7, draftHol = false, draftNote = '';
+        const dateInput = document.getElementById('logDateInput');
+        dateInput.value = selectedDate;
+
+        function renderLogger() {
+          const saved = state.logs[selectedDate];
+          const form = document.getElementById('loggerForm');
+          const locked = document.getElementById('loggerLocked');
+
+          if (saved) {
+            form.classList.add('hidden');
+            locked.classList.remove('hidden');
+            document.getElementById('lockedTitle').textContent = saved.holiday
+              ? `Locked: Holiday${saved.note ? ' — ' + saved.note : ''}`
+              : `Locked: ${saved.attended} / ${saved.total} periods`;
+            document.getElementById('lockedSub').textContent =
+              `Saved for ${selectedDate}. To edit, open it in the History tab.`;
+          } else {
+            locked.classList.add('hidden');
+            form.classList.remove('hidden');
+            document.getElementById('attendedVal').textContent = draftAtt;
+            document.getElementById('totalVal').textContent = draftTot;
+            document.querySelectorAll('#ratioGrid .ratio-btn').forEach(b => {
+              b.classList.toggle('active', !draftHol && Number(b.dataset.val) === draftAtt && draftTot === 7);
+            });
+            document.getElementById('holidayToggleBtn').classList.toggle('active', draftHol);
+            document.getElementById('holidayOptions').classList.toggle('hidden', !draftHol);
+            document.getElementById('holidayNoteInput').value = draftNote;
+          }
+        }
+
+        dateInput.addEventListener('change', () => {
+          selectedDate = dateInput.value || todayStr();
+          draftAtt = 7; draftTot = 7; draftHol = false; draftNote = '';
+          renderLogger(); renderStrip();
+        });
+
+        document.querySelectorAll('#ratioGrid .ratio-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            draftHol = false; draftTot = 7; draftAtt = Number(btn.dataset.val);
+            renderLogger();
+          });
+        });
+
+        document.getElementById('attMinus').addEventListener('click', () => { draftHol = false; draftAtt = Math.max(0, draftAtt - 1); renderLogger(); });
+        document.getElementById('attPlus').addEventListener('click', () => { draftHol = false; draftAtt = Math.min(draftTot, draftAtt + 1); renderLogger(); });
+        document.getElementById('totMinus').addEventListener('click', () => {
+          draftHol = false; draftTot = Math.max(1, draftTot - 1);
+          if (draftAtt > draftTot) draftAtt = draftTot;
+          renderLogger();
+        });
+        document.getElementById('totPlus').addEventListener('click', () => { draftHol = false; draftTot = Math.min(12, draftTot + 1); renderLogger(); });
+
+        document.getElementById('holidayToggleBtn').addEventListener('click', () => {
+          draftHol = !draftHol; renderLogger();
+        });
+        document.querySelectorAll('#holidayChips .chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            draftNote = chip.dataset.reason;
+            document.querySelectorAll('#holidayChips .chip').forEach(c => c.classList.toggle('active', c === chip));
+            document.getElementById('holidayNoteInput').value = draftNote;
+          });
+        });
+        document.getElementById('holidayNoteInput').addEventListener('input', e => { draftNote = e.target.value; });
+
+        document.getElementById('saveDayBtn').addEventListener('click', () => {
+          state.logs[selectedDate] = draftHol
+            ? { holiday: true, attended: 0, total: 0, note: draftNote.trim() }
+            : { holiday: false, attended: draftAtt, total: draftTot, note: '' };
+          saveState();
+          renderAll();
+          toast('Day saved & locked');
+        });
+
+        document.getElementById('goEditHistoryBtn').addEventListener('click', () => {
+          switchTab('history');
+          setTimeout(() => {
+            const row = document.querySelector(`[data-hist-date="${selectedDate}"]`);
+            if (row) {
+              row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              row.classList.add('highlight');
+              setTimeout(() => row.classList.remove('highlight'), 2000);
+            }
+          }, 80);
+        });
+
+        // 14-Day Strip
+        function renderStrip() {
+          const strip = document.getElementById('recentStrip');
+          const dayNames = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+          let html = '';
+          for (let i = 13; i >= 0; i--) {
+            const d = new Date(); d.setDate(d.getDate() - i);
+            const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const e = state.logs[ds];
+            const val = !e ? '—' : (e.holiday ? 'HOL' : `${e.attended}/${e.total}`);
+            html += `<button class="strip-item ${ds === selectedDate ? 'active' : ''} ${e && e.holiday ? 'hol' : ''}" data-ds="${ds}">
+              <div class="strip-day">${dayNames[d.getDay()]}</div>
+              <div class="strip-num">${d.getDate()}</div>
+              <div class="strip-val">${val}</div>
+            </button>`;
+          }
+          strip.innerHTML = html;
+          strip.querySelectorAll('.strip-item').forEach(b => {
+            b.addEventListener('click', () => {
+              selectedDate = b.dataset.ds;
+              dateInput.value = selectedDate;
+              draftAtt = 7; draftTot = 7; draftHol = false; draftNote = '';
+              renderLogger(); renderStrip();
+            });
+          });
+        }
+
+        // History Tab
+        let histFilter = 'all';
+        function renderHistory() {
+          const { days, hols } = getTotals();
+          document.getElementById('histSummary').textContent = `${days} logged · ${hols} holidays`;
+          const keys = Object.keys(state.logs).sort().reverse().filter(k => {
+            if (histFilter === 'logged') return !state.logs[k].holiday;
+            if (histFilter === 'holiday') return state.logs[k].holiday;
+            return true;
+          });
+          const list = document.getElementById('historyList');
+          if (!keys.length) {
+            list.innerHTML = `<div class="card-sub" style="padding:16px 0;text-align:center;">No entries found.</div>`;
+            return;
+          }
+          list.innerHTML = keys.map(k => {
+            const e = state.logs[k];
+            const meta = e.holiday
+              ? `Holiday${e.note ? ' · ' + e.note : ''}`
+              : `${e.attended}/${e.total} periods (${Math.round((e.attended / e.total) * 100)}%)`;
+            return `<div class="hist-item" data-hist-date="${k}">
+              <div>
+                <div class="hist-date">${k}</div>
+                <div class="hist-meta">${meta}</div>
+              </div>
+              <div class="hist-actions">
+                <button class="btn-secondary" data-edit="${k}">Edit</button>
+                <button class="btn-danger" data-del="${k}">✕</button>
+              </div>
+            </div>`;
+          }).join('');
+
+          list.querySelectorAll('[data-del]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              delete state.logs[btn.dataset.del];
+              saveState(); renderAll(); toast('Entry deleted');
+            });
+          });
+          list.querySelectorAll('[data-edit]').forEach(btn => {
+            btn.addEventListener('click', () => openEditModal(btn.dataset.edit));
+          });
+        }
+
+        document.querySelectorAll('#histFilters .chip').forEach(ch => {
+          ch.addEventListener('click', () => {
+            histFilter = ch.dataset.filter;
+            document.querySelectorAll('#histFilters .chip').forEach(c => c.classList.toggle('active', c === ch));
+            renderHistory();
+          });
+        });
+
+        document.getElementById('exportBtn').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `campussync-backup-${todayStr()}.json`;
+          a.click();
+        });
+
+        document.getElementById('importBtn').addEventListener('click', () => {
+          document.getElementById('importFileInput').click();
+        });
+
+        document.getElementById('importFileInput').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (parsed && typeof parsed === 'object' && parsed.logs) {
+                state.logs = parsed.logs || {};
+                state.baseline = parsed.baseline || { attended: 0, total: 0 };
+                saveState();
+                renderAll();
+                toast('Backup restored!');
+              } else {
+                toast('Invalid backup file');
+              }
+            } catch (err) {
+              toast('Could not read file');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+          if (confirm('Clear all saved attendance logs and baseline?')) {
+            state.logs = {}; state.baseline = { attended: 0, total: 0 };
+            saveState(); renderAll(); toast('All data cleared');
+          }
+        });
+
+        // Navigation Tabs
+        function switchTab(tab) {
+          ['dashboard', 'timetable', 'history'].forEach(t => {
+            document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+          });
+          document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+        // Modals
+        document.querySelectorAll('[data-close]').forEach(b => {
+          b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.remove('open'));
+        });
+
+        function openBaselineModal() {
+          document.getElementById('baseAttInput').value = state.baseline.attended || 0;
+          document.getElementById('baseTotInput').value = state.baseline.total || 0;
+          const d = new Date(); d.setDate(d.getDate() - 7);
+          document.getElementById('bfFrom').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          document.getElementById('bfTo').value = todayStr();
+          document.getElementById('baselineModal').classList.add('open');
+        }
+        document.getElementById('openBaselineBtn').addEventListener('click', openBaselineModal);
+        document.getElementById('histBaselineBtn').addEventListener('click', openBaselineModal);
+
+        document.getElementById('tabBaseQuick').addEventListener('click', () => {
+          document.getElementById('tabBaseQuick').classList.add('active');
+          document.getElementById('tabBaseBackfill').classList.remove('active');
+          document.getElementById('baseQuickPane').classList.remove('hidden');
+          document.getElementById('baseBackfillPane').classList.add('hidden');
+        });
+        document.getElementById('tabBaseBackfill').addEventListener('click', () => {
+          document.getElementById('tabBaseBackfill').classList.add('active');
+          document.getElementById('tabBaseQuick').classList.remove('active');
+          document.getElementById('baseBackfillPane').classList.remove('hidden');
+          document.getElementById('baseQuickPane').classList.add('hidden');
+        });
+
+        document.getElementById('saveBaseBtn').addEventListener('click', () => {
+          const att = Math.max(0, Number(document.getElementById('baseAttInput').value) || 0);
+          const tot = Math.max(att, Number(document.getElementById('baseTotInput').value) || 0);
+          state.baseline = { attended: att, total: tot };
+          saveState(); renderAll();
+          document.getElementById('baselineModal').classList.remove('open');
+          toast('Baseline saved');
+        });
+        document.getElementById('clearBaseBtn').addEventListener('click', () => {
+          state.baseline = { attended: 0, total: 0 };
+          saveState(); renderAll();
+          document.getElementById('baselineModal').classList.remove('open');
+          toast('Baseline cleared');
+        });
+
+        let bfMode = '7';
+        document.querySelectorAll('#bfPresets .chip').forEach(ch => {
+          ch.addEventListener('click', () => {
+            bfMode = ch.dataset.bf;
+            document.querySelectorAll('#bfPresets .chip').forEach(c => c.classList.toggle('active', c === ch));
+            document.getElementById('bfHolNote').classList.toggle('hidden', bfMode !== 'hol');
+          });
+        });
+
+        document.getElementById('applyBackfillBtn').addEventListener('click', () => {
+          const from = document.getElementById('bfFrom').value;
+          const to = document.getElementById('bfTo').value;
+          if (!from || !to || from > to) return;
+          let cur = new Date(from + 'T00:00:00');
+          const end = new Date(to + 'T00:00:00');
+          let count = 0;
+          while (cur <= end) {
+            if (cur.getDay() !== 0) {
+              const ds = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+              state.logs[ds] = bfMode === 'hol'
+                ? { holiday: true, attended: 0, total: 0, note: document.getElementById('bfHolNote').value.trim() }
+                : { holiday: false, attended: Number(bfMode), total: 7, note: '' };
+              count++;
+            }
+            cur.setDate(cur.getDate() + 1);
+          }
+          saveState(); renderAll();
+          document.getElementById('baselineModal').classList.remove('open');
+          toast(`Backfilled ${count} day(s)`);
+        });
+
+        // Edit Modal
+        let editingDate = null, editHol = false;
+        function openEditModal(ds) {
+          editingDate = ds;
+          const e = state.logs[ds];
+          if (!e) return;
+          editHol = !!e.holiday;
+          document.getElementById('editModalTitle').textContent = `Edit ${ds}`;
+          document.getElementById('editAtt').value = e.attended || 0;
+          document.getElementById('editTot').value = e.total || 7;
+          document.getElementById('editHolToggle').classList.toggle('active', editHol);
+          document.getElementById('editHolNote').classList.toggle('hidden', !editHol);
+          document.getElementById('editHolNote').value = e.note || '';
+          document.getElementById('editModal').classList.add('open');
+        }
+        document.getElementById('editHolToggle').addEventListener('click', () => {
+          editHol = !editHol;
+          document.getElementById('editHolToggle').classList.toggle('active', editHol);
+          document.getElementById('editHolNote').classList.toggle('hidden', !editHol);
+        });
+        document.getElementById('saveEditBtn').addEventListener('click', () => {
+          if (!editingDate) return;
+          const tot = Math.max(1, Number(document.getElementById('editTot').value) || 7);
+          const att = Math.min(tot, Math.max(0, Number(document.getElementById('editAtt').value) || 0));
+          state.logs[editingDate] = editHol
+            ? { holiday: true, attended: 0, total: 0, note: document.getElementById('editHolNote').value.trim() }
+            : { holiday: false, attended: att, total: tot, note: '' };
+          saveState(); renderAll();
+          document.getElementById('editModal').classList.remove('open');
+          toast('Day updated');
+        });
+
+        function renderAll() {
+          renderTimetables();
+          renderHero();
+          renderLogger();
+          renderStrip();
+          renderHistory();
+        }
+        renderAll();
+      } catch (err) {
+        console.error('CampusSync init error:', err);
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
